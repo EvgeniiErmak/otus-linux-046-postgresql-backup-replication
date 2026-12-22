@@ -1,0 +1,78 @@
+---
+- name: Configure primary for Barman
+  hosts: primary
+  become: true
+  gather_facts: false
+
+  vars_files:
+    - ../group_vars/barman-secrets.yml
+
+  tasks:
+    - name: Verify primary identity
+      ansible.builtin.command:
+        argv:
+          - hostname
+          - -s
+      register: actual_hostname
+      changed_when: false
+
+    - name: Protect primary configuration
+      ansible.builtin.assert:
+        that:
+          - actual_hostname.stdout == 'node1'
+
+    - name: Create Barman PostgreSQL role
+      become_user: postgres
+      ansible.builtin.shell: |
+        psql -X -v ON_ERROR_STOP=1 <<'SQL'
+        SET synchronous_commit = local;
+        DO $body$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_roles
+            WHERE rolname = 'barman'
+          ) THEN
+            CREATE ROLE barman WITH LOGIN REPLICATION;
+          END IF;
+        END
+        $body$;
+
+        ALTER ROLE barman
+          WITH LOGIN REPLICATION
+          PASSWORD '{{ barman_password }}';
+
+        GRANT pg_read_all_settings TO barman;
+        GRANT pg_read_all_stats TO barman;
+        GRANT pg_checkpoint TO barman;
+
+        GRANT EXECUTE ON FUNCTION pg_backup_start(text, boolean) TO barman;
+        GRANT EXECUTE ON FUNCTION pg_backup_stop(boolean) TO barman;
+        GRANT EXECUTE ON FUNCTION pg_switch_wal() TO barman;
+        GRANT EXECUTE ON FUNCTION pg_create_restore_point(text) TO barman;
+        SQL
+      no_log: true
+
+    - name: Allow Barman connections
+      ansible.builtin.blockinfile:
+        path: /etc/postgresql/16/main/pg_hba.conf
+        marker: "# {mark} OTUS BARMAN"
+        block: "{{ lookup('file', '../../configs/barman/pg_hba.conf') }}"
+
+    - name: Reload PostgreSQL
+      ansible.builtin.service:
+        name: postgresql@16-main
+        state: reloaded
+
+    - name: Verify replication remains operational
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -XAt
+          - -c
+          - SELECT count(*) FROM pg_stat_replication WHERE application_name IN ('node2','node3') AND state='streaming';
+      register: streaming
+      changed_when: false
+      until: streaming.stdout == '2'
+      retries: 20
+      delay: 3

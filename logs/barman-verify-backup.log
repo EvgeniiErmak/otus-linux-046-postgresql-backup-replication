@@ -1,0 +1,3 @@
+Verifying backup '20261222T060727' on server ['node1']
+Calling pg_verifybackup
+backup successfully verified

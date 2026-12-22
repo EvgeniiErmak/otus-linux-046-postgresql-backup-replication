@@ -1,0 +1,254 @@
+Resuming restart acceptance from step 5/10
+========== 5/10 VERIFY ACTUAL REBOOT ==========
+[PASS] node1 reboot confirmed
+[PASS] node2 reboot confirmed
+[PASS] node3 reboot confirmed
+[PASS] barman reboot confirmed
+node1 | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+node3 | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+node2 | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+barman | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+========== 6/10 AUTOMATIC SERVICE RECOVERY ==========
+active
+Ver Cluster Port Status Owner    Data directory              Log file
+16  main    5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log
+active
+[PASS] node1 PostgreSQL service active
+active
+Ver Cluster Port Status Owner    Data directory              Log file
+16  main    5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log
+active
+[PASS] node2 PostgreSQL service active
+active
+Ver Cluster Port Status Owner    Data directory              Log file
+16  main    5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log
+active
+[PASS] node3 PostgreSQL service active
+active
+Waiting for automatic replication and WAL receiver...
+barman_receive_wal:streaming:async
+node2:streaming:sync
+node3:streaming:async
+barman_slot:physical:true
+node2_slot:physical:true
+node3_slot:physical:true
+[PASS] All replication connections recovered automatically
+[PASS] All three physical slots active
+[PASS] node2 standby mode recovered
+[PASS] node3 standby mode recovered
+========== 7/10 VERIFY DATA PERSISTENCE ==========
+node1	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node2	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node3	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+[PASS] All original 10000 rows preserved
+========== 8/10 TEST NEW WAL REPLICATION ==========
+SET
+CREATE TABLE
+INSERT 0 1
+node1	20261222T063517Z-69901	PASS
+node2	20261222T063517Z-69901	PASS
+node3	20261222T063517Z-69901	PASS
+[PASS] New data replicated to both standby servers
+BEGIN
+ERROR:  25006: cannot execute INSERT in a read-only transaction
+LOCATION:  PreventCommandIfReadOnly, utility.c:414
+[PASS] node2 rejected write with SQLSTATE 25006
+BEGIN
+ERROR:  25006: cannot execute INSERT in a read-only transaction
+LOCATION:  PreventCommandIfReadOnly, utility.c:414
+[PASS] node3 rejected write with SQLSTATE 25006
+========== 9/10 VERIFY WAL ARCHIVE AND BACKUP ==========
+WAL segment: 000000010000000000000008
+The WAL file 000000010000000000000008 has been closed on server 'node1'
+Waiting for the WAL file 000000010000000000000008 from server 'node1' (max: 120 seconds)
+Processing xlog segments from streaming for node1
+	000000010000000000000008
+160e3b9e659e296450b10178fceafc5107435d307ed47dba50730c7f3bd22522  -
+[PASS] New WAL segment accessible in Barman
+Server node1:
+	PostgreSQL: OK
+	superuser or standard user with backup privileges: OK
+	PostgreSQL streaming: OK
+	wal_level: OK
+	replication slot: OK
+	directories: OK
+	retention policy settings: OK
+	backup maximum age: OK (no last_backup_maximum_age provided)
+	backup minimum size: OK (23.7 MiB)
+	wal maximum age: OK (no last_wal_maximum_age provided)
+	wal size: OK (32.0 MiB)
+	compression settings: OK
+	failed backups: OK (there are 0 failed backups)
+	minimum redundancy requirements: OK (have 1 backups, expected at least 1)
+	pg_basebackup: OK
+	pg_basebackup compatible: OK
+	pg_basebackup supports tablespaces mapping: OK
+	systemid coherence: OK
+	pg_receivexlog: OK
+	pg_receivexlog compatible: OK
+	receive-wal running: OK
+	archiver errors: OK
+Backup 20261222T060727:
+  Server Name            : node1
+  System Id              : 7721996999257050801
+  Status                 : DONE
+  PostgreSQL Version     : 160016
+  PGDATA directory       : /var/lib/postgresql/16/main
+
+  Base backup information:
+    Disk usage           : 23.7 MiB (39.7 MiB with WALs)
+    Incremental size     : 23.7 MiB (-0.00%)
+    Timeline             : 1
+    Begin WAL            : 000000010000000000000006
+    End WAL              : 000000010000000000000006
+    WAL number           : 1
+    Begin time           : 2026-12-22 06:07:27.555544+00:00
+    End time             : 2026-12-22 06:07:28.001661+00:00
+    Copy time            : less than one second
+    Estimated throughput : 54.6 MiB/s
+    Begin Offset         : 40
+    End Offset           : 0
+    Begin LSN            : 0/6000028
+    End LSN              : 0/7000000
+
+  WAL information:
+    No of files          : 2
+    Disk usage           : 32.0 MiB
+    WAL rate             : 6.42/hour
+    Last available       : 000000010000000000000008
+
+  Catalog information:
+    Retention Policy     : VALID
+    Previous Backup      : - (this is the oldest base backup)
+    Next Backup          : - (this is the latest base backup)
+Verifying backup '20261222T060727' on server ['node1']
+Calling pg_verifybackup
+backup successfully verified
+--- Recovering backup 20261222T060727 ---
+Starting local restore for server node1 using backup 20261222T060727
+Destination directory: /var/lib/barman/otus-restore-20261222T060727-7Seinv/data
+Copying the base backup.
+Copying required WAL segments.
+Generating archive status files
+Identify dangerous settings in destination directory.
+
+WARNING
+The following configuration files have not been saved during backup, hence they have not been restored.
+You need to manually restore them in order to start the recovered PostgreSQL instance:
+
+    postgresql.conf
+    pg_hba.conf
+    pg_ident.conf
+
+Recovery completed (start time: 2026-12-22 06:35:47.381946+00:00, elapsed time: less than one second)
+Your PostgreSQL server has been successfully prepared for recovery!
+--- Starting isolated PostgreSQL ---
+waiting for server to start.... done
+server started
+[PASS] PostgreSQL recovery completed
+Expected: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+Restored: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+[PASS] Restored data checksum matches
+BEGIN
+CREATE TABLE
+INSERT 0 1
+1
+ROLLBACK
+[PASS] SQL write transaction executed successfully
+waiting for server to shut down.... done
+server stopped
+RESTORE DIRECTORY: /var/lib/barman/otus-restore-20261222T060727-7Seinv/data
+RESTORE PORT: 55432
+BACKUP ID: 20261222T060727
+RESTORED DATA: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+ALL BARMAN RESTORE TESTS PASSED
+[PASS] Existing backup restored again after reboot
+========== 10/10 FINAL ACCEPTANCE ==========
+[PASS] node1 original data remains consistent
+[PASS] node2 original data remains consistent
+[PASS] node3 original data remains consistent
+Server node1:
+	PostgreSQL: OK
+	superuser or standard user with backup privileges: OK
+	PostgreSQL streaming: OK
+	wal_level: OK
+	replication slot: OK
+	directories: OK
+	retention policy settings: OK
+	backup maximum age: OK (no last_backup_maximum_age provided)
+	backup minimum size: OK (23.7 MiB)
+	wal maximum age: OK (no last_wal_maximum_age provided)
+	wal size: OK (32.0 MiB)
+	compression settings: OK
+	failed backups: OK (there are 0 failed backups)
+	minimum redundancy requirements: OK (have 1 backups, expected at least 1)
+	pg_basebackup: OK
+	pg_basebackup compatible: OK
+	pg_basebackup supports tablespaces mapping: OK
+	systemid coherence: OK
+	pg_receivexlog: OK
+	pg_receivexlog compatible: OK
+	receive-wal running: OK
+	archiver errors: OK
+--- Boot ID results ---
+node	boot_id_before	boot_id_after	status
+node1	ea26c09d-f5ea-4d27-b98a-178c5d792f8c	466e701c-7989-4625-800c-727317603b59	PASS
+node2	f89fb30d-5dab-4dcb-8c45-89c453b8458e	da2ea50a-811b-45fd-9427-41016430acda	PASS
+node3	cf15485b-f478-4110-a2e8-aab0aec999a4	f6444577-a1f6-441f-a7aa-3584d7c91170	PASS
+barman	b65a91cf-bd8f-429e-aeac-451720aaa13e	4bcffe47-c800-469f-8c56-7e78316f50e2	PASS
+--- Data persistence results ---
+node	rows_and_checksum	status
+node1	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node2	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node3	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+--- New write replication results ---
+node	run_id	status
+node1	20261222T063517Z-69901	PASS
+node2	20261222T063517Z-69901	PASS
+node3	20261222T063517Z-69901	PASS
+--- Virtual machines ---
+Current machine states:
+
+node1                     running (virtualbox)
+node2                     running (virtualbox)
+node3                     running (virtualbox)
+barman                    running (virtualbox)
+
+This environment represents multiple VMs. The VMs are all listed
+above with their current state. For more information about a specific
+VM, run `vagrant status NAME`.
+--- Host resources ---
+               total        used        free      shared  buff/cache   available
+Mem:            28Gi       5.6Gi       7.3Gi       1.7Mi        16Gi        23Gi
+Swap:          4.0Gi          0B       4.0Gi
+Filesystem                           Type  Size  Used Avail Use% Mounted on
+/dev/mapper/ubuntu--vg--1-ubuntu--lv ext4  466G   44G  403G  10% /
+
+========================================
+RESTART ACCEPTANCE COMPLETED
+VIRTUAL MACHINES REBOOTED: 4
+ANSIBLE CONNECTIVITY: PASSED
+AUTOMATIC POSTGRESQL STARTUP: PASSED
+AUTOMATIC WAL RECEIVER: PASSED
+REPLICATION RECOVERY: PASSED
+ORIGINAL DATA PERSISTENCE: PASSED
+NEW DATA REPLICATION: PASSED
+READ-ONLY ENFORCEMENT: PASSED
+WAL ARCHIVING: PASSED
+BACKUP INTEGRITY: PASSED
+BACKUP RESTORE AFTER REBOOT: PASSED
+BACKUP ID: 20261222T060727
+DURATION: 75 sec
+========================================

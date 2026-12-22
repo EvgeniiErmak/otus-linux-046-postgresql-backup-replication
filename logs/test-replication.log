@@ -1,0 +1,37 @@
+--- TEST 1: PRIMARY ROLE ---
+[PASS] node1 is primary
+--- TEST 2: STANDBY ROLES ---
+[PASS] node2 is a streaming standby
+[PASS] node3 is a streaming standby
+--- TEST 3: REPLICATION MODES ---
+node2:streaming:sync
+node3:streaming:async
+[PASS] Replication modes correct
+--- TEST 4: PHYSICAL REPLICATION SLOTS ---
+node2_slot:physical:true
+node3_slot:physical:true
+[PASS] Both physical slots active
+--- TEST 5: INSERT 10000 ROWS ---
+SET
+CREATE TABLE
+TRUNCATE TABLE
+INSERT 0 10000
+10000
+55dd7184c7eae5d9a2bae0b66e2924e3
+[PASS] Primary contains 10000 rows
+Primary checksum: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+--- TEST 6: DATA CONSISTENCY ---
+[PASS] node2 row count and checksum match
+[PASS] node3 row count and checksum match
+--- TEST 7: READ-ONLY MODE ---
+[PASS] node2 read-only mode enabled
+[PASS] node3 read-only mode enabled
+--- TEST 8: WAL REPLICATION STATISTICS ---
+node2|192.168.56.142|streaming|sync|0
+node3|192.168.56.143|streaming|async|0
+--- FINAL TEST RESULTS ---
+node	rows_and_checksum	status
+node1	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node2	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node3	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+ALL REPLICATION TESTS PASSED

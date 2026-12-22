@@ -1,0 +1,4 @@
+node	rows_and_checksum	status
+node1	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node2	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS
+node3	10000:55dd7184c7eae5d9a2bae0b66e2924e3	PASS

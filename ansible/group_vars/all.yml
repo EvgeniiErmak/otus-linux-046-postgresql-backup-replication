@@ -1,0 +1,22 @@
+---
+postgresql_version: 16
+postgresql_port: 5432
+postgresql_cluster: main
+
+postgresql_primary_ip: 192.168.56.141
+postgresql_sync_ip: 192.168.56.142
+postgresql_async_ip: 192.168.56.143
+barman_ip: 192.168.56.144
+
+postgresql_network: 192.168.56.0/24
+
+postgresql_config_dir: /etc/postgresql/16/main
+postgresql_data_dir: /var/lib/postgresql/16/main
+
+postgresql_replication_user: replicator
+postgresql_sync_slot: node2_slot
+postgresql_async_slot: node3_slot
+
+barman_server_name: node1
+barman_replication_slot: barman_slot
+barman_home: /var/lib/barman

@@ -1,0 +1,150 @@
+---
+- name: Prepare all laboratory nodes
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Verify Ubuntu version
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '24.04'
+
+    - name: Refresh APT package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        update_cache_retries: 5
+        update_cache_retry_max_delay: 30
+        lock_timeout: 300
+
+    - name: Install common packages
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - acl
+          - curl
+          - rsync
+          - openssh-client
+          - openssh-server
+          - python3-psycopg2
+          - cron
+        state: present
+        lock_timeout: 300
+
+    - name: Configure laboratory hostnames
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} OTUS POSTGRESQL LAB"
+        block: |
+          192.168.56.141 node1
+          192.168.56.142 node2
+          192.168.56.143 node3
+          192.168.56.144 barman
+
+    - name: Enable SSH service
+      ansible.builtin.service:
+        name: ssh
+        enabled: true
+        state: started
+
+    - name: Enable cron service
+      ansible.builtin.service:
+        name: cron
+        enabled: true
+        state: started
+
+- name: Install PostgreSQL database servers
+  hosts: postgresql
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install PostgreSQL packages
+      ansible.builtin.apt:
+        name:
+          - postgresql-16
+          - postgresql-client-16
+          - postgresql-contrib
+        state: present
+        lock_timeout: 300
+
+    - name: Enable PostgreSQL service
+      ansible.builtin.service:
+        name: postgresql
+        enabled: true
+        state: started
+
+    - name: Check PostgreSQL cluster
+      ansible.builtin.command:
+        argv:
+          - pg_lsclusters
+          - --no-header
+      register: cluster_status
+      changed_when: false
+
+    - name: Display PostgreSQL cluster
+      ansible.builtin.debug:
+        var: cluster_status.stdout_lines
+
+    - name: Verify PostgreSQL cluster is online
+      ansible.builtin.assert:
+        that:
+          - cluster_status.stdout is search('16\s+main\s+5432\s+online')
+
+    - name: Check PostgreSQL server version
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -At
+          - -c
+          - SELECT version();
+      register: pg_version
+      changed_when: false
+
+    - name: Display PostgreSQL server version
+      ansible.builtin.debug:
+        var: pg_version.stdout
+
+- name: Install Barman backup server
+  hosts: backup
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install Barman and PostgreSQL client
+      ansible.builtin.apt:
+        name:
+          - barman
+          - barman-cli
+          - postgresql-client-16
+        state: present
+        lock_timeout: 300
+
+    - name: Check Barman version
+      ansible.builtin.command:
+        argv:
+          - barman
+          - --version
+      register: barman_version
+      changed_when: false
+
+    - name: Display Barman version
+      ansible.builtin.debug:
+        var: barman_version.stdout
+
+    - name: Verify Barman system account
+      ansible.builtin.command:
+        argv:
+          - id
+          - barman
+      changed_when: false
+
+    - name: Verify pg_basebackup version
+      ansible.builtin.command:
+        argv:
+          - pg_basebackup
+          - --version
+      changed_when: false

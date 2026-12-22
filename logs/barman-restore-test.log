@@ -1,0 +1,38 @@
+--- Recovering backup 20261222T060727 ---
+Starting local restore for server node1 using backup 20261222T060727
+Destination directory: /var/lib/barman/otus-restore-20261222T060727-kyPhs9/data
+Copying the base backup.
+Copying required WAL segments.
+Generating archive status files
+Identify dangerous settings in destination directory.
+
+WARNING
+The following configuration files have not been saved during backup, hence they have not been restored.
+You need to manually restore them in order to start the recovered PostgreSQL instance:
+
+    postgresql.conf
+    pg_hba.conf
+    pg_ident.conf
+
+Recovery completed (start time: 2026-12-22 06:08:01.292140+00:00, elapsed time: less than one second)
+Your PostgreSQL server has been successfully prepared for recovery!
+--- Starting isolated PostgreSQL ---
+waiting for server to start.... done
+server started
+[PASS] PostgreSQL recovery completed
+Expected: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+Restored: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+[PASS] Restored data checksum matches
+BEGIN
+CREATE TABLE
+INSERT 0 1
+1
+ROLLBACK
+[PASS] SQL write transaction executed successfully
+waiting for server to shut down.... done
+server stopped
+RESTORE DIRECTORY: /var/lib/barman/otus-restore-20261222T060727-kyPhs9/data
+RESTORE PORT: 55432
+BACKUP ID: 20261222T060727
+RESTORED DATA: 10000:55dd7184c7eae5d9a2bae0b66e2924e3
+ALL BARMAN RESTORE TESTS PASSED

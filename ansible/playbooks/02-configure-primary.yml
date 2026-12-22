@@ -1,0 +1,106 @@
+---
+- name: Configure PostgreSQL primary
+  hosts: primary
+  become: true
+  gather_facts: false
+
+  vars_files:
+    - ../group_vars/secrets.yml
+
+  tasks:
+    - name: Verify primary is not in recovery
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -At
+          - -c
+          - SELECT pg_is_in_recovery();
+      register: recovery
+      changed_when: false
+
+    - name: Assert primary role
+      ansible.builtin.assert:
+        that:
+          - recovery.stdout == 'f'
+
+    - name: Install primary configuration
+      ansible.builtin.copy:
+        src: ../../configs/postgresql/primary.conf
+        dest: /etc/postgresql/16/main/conf.d/90-otus-replication.conf
+        owner: postgres
+        group: postgres
+        mode: '0644'
+
+    - name: Configure replication authentication
+      ansible.builtin.blockinfile:
+        path: /etc/postgresql/16/main/pg_hba.conf
+        marker: "# {mark} OTUS REPLICATION"
+        block: "{{ lookup('file', '../../configs/postgresql/replication-hba.conf') }}"
+
+    - name: Restart primary
+      ansible.builtin.service:
+        name: postgresql@16-main
+        state: restarted
+        enabled: true
+
+    - name: Wait for primary
+      ansible.builtin.wait_for:
+        host: 192.168.56.141
+        port: 5432
+        timeout: 60
+
+    - name: Create replication role
+      become_user: postgres
+      ansible.builtin.shell: |
+        psql -X -v ON_ERROR_STOP=1 <<'SQL'
+        SET synchronous_commit = local;
+        DO $body$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_roles
+            WHERE rolname = 'replicator'
+          ) THEN
+            CREATE ROLE replicator WITH LOGIN REPLICATION;
+          END IF;
+        END
+        $body$;
+        ALTER ROLE replicator
+          WITH LOGIN REPLICATION
+          PASSWORD '{{ replication_password }}';
+        SQL
+      no_log: true
+
+    - name: Create physical replication slots
+      become_user: postgres
+      ansible.builtin.shell: |
+        psql -X -v ON_ERROR_STOP=1 <<'SQL'
+        SET synchronous_commit = local;
+
+        SELECT pg_create_physical_replication_slot('node2_slot')
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pg_replication_slots
+          WHERE slot_name = 'node2_slot'
+        );
+
+        SELECT pg_create_physical_replication_slot('node3_slot')
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pg_replication_slots
+          WHERE slot_name = 'node3_slot'
+        );
+        SQL
+
+    - name: Verify replication slots
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -X
+          - -c
+          - SELECT slot_name, slot_type, active FROM pg_replication_slots;
+      register: slots
+      changed_when: false
+
+    - name: Display replication slots
+      ansible.builtin.debug:
+        var: slots.stdout_lines

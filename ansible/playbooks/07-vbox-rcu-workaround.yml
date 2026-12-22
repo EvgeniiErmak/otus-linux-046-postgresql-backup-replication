@@ -1,0 +1,49 @@
+---
+- name: Apply VirtualBox Linux RCU boot workaround
+  hosts: backup
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify Barman identity
+      ansible.builtin.command: hostname -s
+      register: actual_hostname
+      changed_when: false
+
+    - name: Protect other laboratory nodes
+      ansible.builtin.assert:
+        that:
+          - actual_hostname.stdout == 'barman'
+
+    - name: Verify GRUB configuration
+      ansible.builtin.stat:
+        path: /etc/default/grub
+      register: grub_config
+
+    - name: Verify GRUB exists
+      ansible.builtin.assert:
+        that:
+          - grub_config.stat.exists
+
+    - name: Install kernel boot workaround
+      ansible.builtin.copy:
+        dest: /etc/default/grub.d/99-otus-vbox-rcu.cfg
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT%%;*} nox2apic rcupdate.rcu_normal=1"
+      register: workaround
+
+    - name: Update GRUB
+      ansible.builtin.command: update-grub
+      when: workaround.changed
+
+    - name: Verify generated GRUB configuration
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -F
+          - 'nox2apic rcupdate.rcu_normal=1'
+          - /boot/grub/grub.cfg
+      changed_when: false

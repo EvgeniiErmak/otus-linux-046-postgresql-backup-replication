@@ -1,0 +1,33 @@
+Backup 20261222T060727:
+  Server Name            : node1
+  System Id              : 7721996999257050801
+  Status                 : DONE
+  PostgreSQL Version     : 160016
+  PGDATA directory       : /var/lib/postgresql/16/main
+
+  Base backup information:
+    Disk usage           : 23.7 MiB (39.7 MiB with WALs)
+    Incremental size     : 23.7 MiB (-0.00%)
+    Timeline             : 1
+    Begin WAL            : 000000010000000000000006
+    End WAL              : 000000010000000000000006
+    WAL number           : 1
+    Begin time           : 2026-12-22 06:07:27.555544+00:00
+    End time             : 2026-12-22 06:07:28.001661+00:00
+    Copy time            : less than one second
+    Estimated throughput : 54.6 MiB/s
+    Begin Offset         : 40
+    End Offset           : 0
+    Begin LSN            : 0/6000028
+    End LSN              : 0/7000000
+
+  WAL information:
+    No of files          : 1
+    Disk usage           : 16.0 MiB
+    WAL rate             : 2106.06/hour
+    Last available       : 000000010000000000000007
+
+  Catalog information:
+    Retention Policy     : VALID
+    Previous Backup      : - (this is the oldest base backup)
+    Next Backup          : - (this is the latest base backup)

@@ -1,0 +1,167 @@
+---
+- name: Configure PostgreSQL standby servers
+  hosts: replicas
+  become: true
+  gather_facts: false
+
+  vars_files:
+    - ../group_vars/secrets.yml
+
+  tasks:
+    - name: Verify expected replica identity
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in ['node2', 'node3']
+          - replication_slot in ['node2_slot', 'node3_slot']
+
+    - name: Verify actual hostname
+      ansible.builtin.command:
+        argv:
+          - hostname
+          - -s
+      register: actual_hostname
+      changed_when: false
+
+    - name: Protect primary against data removal
+      ansible.builtin.assert:
+        that:
+          - actual_hostname.stdout == inventory_hostname
+          - actual_hostname.stdout != 'node1'
+
+    - name: Create PostgreSQL password file
+      ansible.builtin.copy:
+        content: |
+          192.168.56.141:5432:replication:replicator:{{ replication_password }}
+        dest: /var/lib/postgresql/.pgpass
+        owner: postgres
+        group: postgres
+        mode: '0600'
+      no_log: true
+
+    - name: Verify replication connection
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - "host=192.168.56.141 port=5432 user=replicator dbname=replication replication=true connect_timeout=10"
+          - -w
+          - -At
+          - -c
+          - IDENTIFY_SYSTEM
+      environment:
+        PGPASSFILE: /var/lib/postgresql/.pgpass
+      changed_when: false
+
+    - name: Stop standby cluster
+      ansible.builtin.service:
+        name: postgresql@16-main
+        state: stopped
+
+    - name: Preserve previous standby data
+      ansible.builtin.shell: |
+        set -eu
+        DATA=/var/lib/postgresql/16/main
+
+        if [ -d "$DATA" ]; then
+          BACKUP="${DATA}.before-replication.$(date +%s%N)"
+          mv -- "$DATA" "$BACKUP"
+          echo "Previous data preserved: $BACKUP"
+        fi
+      args:
+        executable: /bin/bash
+
+    - name: Create empty standby data directory
+      ansible.builtin.file:
+        path: /var/lib/postgresql/16/main
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: '0700'
+
+    - name: Clone primary using pg_basebackup
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/timeout
+          - '900'
+          - /usr/lib/postgresql/16/bin/pg_basebackup
+          - "--dbname=host=192.168.56.141 port=5432 user=replicator application_name={{ inventory_hostname }} passfile=/var/lib/postgresql/.pgpass connect_timeout=10"
+          - --pgdata=/var/lib/postgresql/16/main
+          - --wal-method=stream
+          - "--slot={{ replication_slot }}"
+          - --write-recovery-conf
+          - --checkpoint=fast
+          - --no-password
+          - --progress
+          - --verbose
+      environment:
+        PGPASSFILE: /var/lib/postgresql/.pgpass
+
+    - name: Configure standby PostgreSQL settings
+      ansible.builtin.copy:
+        dest: /etc/postgresql/16/main/conf.d/90-otus-replication.conf
+        owner: postgres
+        group: postgres
+        mode: '0644'
+        content: |
+          listen_addresses = 'localhost,{{ private_ip }}'
+          port = 5432
+          wal_level = replica
+          hot_standby = on
+          max_wal_senders = 10
+          max_replication_slots = 10
+          synchronous_standby_names = ''
+
+    - name: Verify standby signal file
+      ansible.builtin.stat:
+        path: /var/lib/postgresql/16/main/standby.signal
+      register: standby_signal
+
+    - name: Assert standby signal exists
+      ansible.builtin.assert:
+        that:
+          - standby_signal.stat.exists
+
+    - name: Start standby cluster
+      ansible.builtin.service:
+        name: postgresql@16-main
+        state: started
+        enabled: true
+
+    - name: Wait for standby PostgreSQL
+      ansible.builtin.wait_for:
+        host: "{{ private_ip }}"
+        port: 5432
+        timeout: 90
+
+    - name: Verify standby recovery mode
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -At
+          - -c
+          - SELECT pg_is_in_recovery();
+      register: recovery
+      changed_when: false
+      until: recovery.stdout == 't'
+      retries: 20
+      delay: 3
+
+    - name: Verify WAL receiver
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -At
+          - -c
+          - SELECT status FROM pg_stat_wal_receiver;
+      register: receiver
+      changed_when: false
+      until: receiver.stdout == 'streaming'
+      retries: 20
+      delay: 3
+
+    - name: Display standby status
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} recovery=true WAL receiver=streaming"

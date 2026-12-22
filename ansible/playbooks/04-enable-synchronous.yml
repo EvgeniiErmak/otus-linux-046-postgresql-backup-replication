@@ -1,0 +1,47 @@
+---
+- name: Enable synchronous replication
+  hosts: primary
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify both replicas are streaming
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -At
+          - -c
+          - SELECT count(*) FROM pg_stat_replication WHERE application_name IN ('node2','node3') AND state='streaming';
+      register: streaming
+      changed_when: false
+      until: streaming.stdout == '2'
+      retries: 30
+      delay: 2
+
+    - name: Install synchronous configuration
+      ansible.builtin.copy:
+        src: ../../configs/postgresql/synchronous.conf
+        dest: /etc/postgresql/16/main/conf.d/99-otus-synchronous.conf
+        owner: postgres
+        group: postgres
+        mode: '0644'
+
+    - name: Reload primary configuration
+      ansible.builtin.service:
+        name: postgresql@16-main
+        state: reloaded
+
+    - name: Verify replication modes
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -At
+          - -c
+          - SELECT count(*) FROM pg_stat_replication WHERE state='streaming' AND ((application_name='node2' AND sync_state='sync') OR (application_name='node3' AND sync_state='async'));
+      register: modes
+      changed_when: false
+      until: modes.stdout == '2'
+      retries: 30
+      delay: 2

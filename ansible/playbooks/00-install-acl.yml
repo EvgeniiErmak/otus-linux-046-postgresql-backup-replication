@@ -1,0 +1,33 @@
+---
+- name: Install and verify POSIX ACL support
+  hosts: all
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install ACL package
+      ansible.builtin.apt:
+        name: acl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+
+    - name: Verify ACL utilities
+      ansible.builtin.shell: |
+        set -eu
+        command -v setfacl
+        command -v getfacl
+      changed_when: false
+
+    - name: Verify actual POSIX ACL operation
+      ansible.builtin.shell: |
+        set -eu
+        TMP=$(mktemp /tmp/otus-acl-test.XXXXXX)
+        trap 'rm -f "$TMP"' EXIT
+
+        chmod 600 "$TMP"
+        setfacl -m u:vagrant:r "$TMP"
+        getfacl -cp "$TMP" | grep -Fx 'user:vagrant:r--'
+        runuser -u vagrant -- test -r "$TMP"
+      changed_when: false
